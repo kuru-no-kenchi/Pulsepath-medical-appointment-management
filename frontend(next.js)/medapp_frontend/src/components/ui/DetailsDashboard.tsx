@@ -1,12 +1,15 @@
 import { Field } from "@/types/fields";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FiArrowLeft, FiEdit2, FiSave, FiTrash2, FiUser } from "react-icons/fi";
 import { getErrorMessage } from "@/lib/error-message";
-import { getImageUrl, uploadImage } from "@/services/upload.service";
+import {
+  deleteProfileImageIfUnused,
+  uploadImage,
+} from "@/services/upload.service";
 import { toast } from "sonner";
-import Image from "next/image";
 import ConfirmDialog from "./ConfirmDialog";
 import RoundedSelect from "./RoundedSelect";
+import ProfileImageField from "./ProfileImageField";
 
 interface Props<T extends { active: unknown }> {
   title: string;
@@ -35,7 +38,20 @@ export default function DetailsDashboard<T extends { active: unknown }>({
   const [loading, setLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [loadingDelete] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<{
+    fieldName: string;
+    file: File;
+    previewUrl: string;
+  } | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [formState, setFormState] = useState({ entity, values: entity });
+
+  useEffect(() => {
+    const previewUrl = pendingPhoto?.previewUrl;
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [pendingPhoto]);
 
   const formData = formState.entity === entity ? formState.values : entity;
 
@@ -67,13 +83,93 @@ export default function DetailsDashboard<T extends { active: unknown }>({
   };
 
   const save = async () => {
+    let uploadedPhotoUrl: string | null = null;
+    let updatedData = formData;
+
     try {
       setLoading(true);
-      await onSave(formData);
+      if (pendingPhoto) {
+        setUploadProgress(0);
+        uploadedPhotoUrl = await uploadImage(
+          pendingPhoto.file,
+          "profile",
+          setUploadProgress,
+        );
+        updatedData = {
+          ...formData,
+          [pendingPhoto.fieldName]: uploadedPhotoUrl,
+        };
+      }
+
+      await onSave(updatedData);
+      const previousPhoto = pendingPhoto
+        ? (entity as Record<string, unknown>)[pendingPhoto.fieldName]
+        : fields
+            .filter((field) => field.type === "image")
+            .map((field) => (entity as Record<string, unknown>)[field.name])
+            .find((value) => typeof value === "string" && value);
+      const currentPhotoField = pendingPhoto?.fieldName ?? fields.find((field) => field.type === "image")?.name;
+      const currentPhoto = currentPhotoField
+        ? (updatedData as Record<string, unknown>)[currentPhotoField]
+        : null;
+
+      setFormData(updatedData);
+      setPendingPhoto(null);
       setEditing(false);
+
+      if (
+        typeof previousPhoto === "string" &&
+        previousPhoto &&
+        previousPhoto !== currentPhoto
+      ) {
+        try {
+          await deleteProfileImageIfUnused(previousPhoto);
+        } catch {
+          toast.error("Profile saved, but the old photo could not be removed.");
+        }
+      }
+    } catch (error) {
+      if (uploadedPhotoUrl) {
+        try {
+          await deleteProfileImageIfUnused(uploadedPhotoUrl);
+        } catch {
+          // The uploaded file is safe to leave behind if cleanup is unavailable.
+        }
+      } else if (pendingPhoto) {
+        toast.error(getErrorMessage(error, "Image upload failed."));
+      }
     } finally {
+      setUploadProgress(null);
       setLoading(false);
     }
+  };
+
+  const cancelEditing = () => {
+    setFormData(entity);
+    setPendingPhoto(null);
+    setUploadProgress(null);
+    setEditing(false);
+  };
+
+  const selectPhoto = (fieldName: string, file: File | null) => {
+    if (!file) {
+      setPendingPhoto(null);
+      return;
+    }
+    if (!new Set(["image/jpeg", "image/png"]).has(file.type)) {
+      toast.error("Choose a JPEG or PNG image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("The image must be 5 MB or smaller.");
+      return;
+    }
+    setPendingPhoto({ fieldName, file, previewUrl: URL.createObjectURL(file) });
+  };
+
+  const removePhoto = (fieldName: string) => {
+    setPendingPhoto(null);
+    setFormData((previous) => ({ ...previous, [fieldName]: "" }));
   };
 
   return (
@@ -101,7 +197,14 @@ export default function DetailsDashboard<T extends { active: unknown }>({
         </span>
         <div className="flex gap-3">
           <button
-            onClick={() => setEditing(!editing)}
+            onClick={() => {
+              if (editing) {
+                cancelEditing();
+              } else {
+                setFormData(entity);
+                setEditing(true);
+              }
+            }}
             aria-label={`${editing ? "Cancel" : "Edit"}`}
             className={`flex items-center gap-2 px-5 py-2 rounded-lg transition text-right
               ${
@@ -144,43 +247,17 @@ export default function DetailsDashboard<T extends { active: unknown }>({
                 {field.label}
               </label>
               {field.type === "image" ? (
-                <div className="space-y-4">
-                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-blue-100 shadow-sm">
-                    {getFieldValue(field.name) ? (
-                      <Image
-                        src={getImageUrl(getFieldValue(field.name))}
-                        alt={field.label}
-                        unoptimized
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <FiUser size={40} className="text-blue-600" />
-                    )}
-                  </div>
-
-                  {editing && !field.readOnly && (
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-
-                        try {
-                          const url = await uploadImage(file, "profile");
-                          setFormData((prev) => ({
-                            ...prev,
-                            [field.name]: url,
-                          }));
-                        } catch (error) {
-                          toast.error(
-                            getErrorMessage(error, "Image upload failed."),
-                          );
-                        }
-                      }}
-                    />
-                  )}
-                </div>
+                <ProfileImageField
+                  label={field.label}
+                  value={getFieldValue(field.name)}
+                  file={pendingPhoto?.fieldName === field.name ? pendingPhoto.file : null}
+                  previewUrl={pendingPhoto?.fieldName === field.name ? pendingPhoto.previewUrl : null}
+                  editing={editing && !field.readOnly}
+                  disabled={loading}
+                  progress={pendingPhoto?.fieldName === field.name ? uploadProgress : null}
+                  onSelect={(file) => selectPhoto(field.name, file)}
+                  onRemove={() => removePhoto(field.name)}
+                />
               ) : field.type === "textarea" ? (
                 <textarea
                   rows={5}

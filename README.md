@@ -75,7 +75,7 @@ The root `docker-compose.yml` runs the complete application as three services:
 | `frontend` | `medapp-frontend` | `http://localhost:3000` | Next.js web application |
 
 Docker Compose builds the backend and frontend images from their Dockerfiles.
-The backend waits for PostgreSQL's health check before starting. The frontend
+The backend waits for PostgreSQL and Redis before starting. The frontend
 uses `NEXT_PUBLIC_API_URL` at build time; when accessing the app in a browser
 on the same machine, set it to `http://localhost:8080`.
 
@@ -125,6 +125,7 @@ To follow logs for one service:
 ```powershell
 docker compose logs -f backend
 docker compose logs -f postgres
+docker compose logs -f redis
 docker compose logs -f frontend
 ```
 
@@ -152,6 +153,15 @@ PostgreSQL stores its data in the named volume `medapp_postgres18_data`, mounted
 at `/var/lib/postgresql/` for the PostgreSQL 18 image. Stopping or removing the
 containers with `docker compose down` does not remove this volume, so the
 database persists across restarts and rebuilds.
+
+Profile photos are stored in `backend(springboot)/medapp_backend/profile`,
+which is bind-mounted into the backend container so photos survive container
+recreation. The backend serves them from `/uploads/profile/{filename}` and
+uses Redis as a seven-day cache in front of the files. Redis is an optimization;
+the backend falls back to the profile directory if Redis is unavailable.
+In profile editors, selected photos are previewed locally and uploaded only
+when the profile is saved. Editors support square cropping, replacement, and
+removal; old files are deleted after the database no longer references them.
 
 List and inspect Docker volumes:
 
@@ -361,6 +371,7 @@ to browser code.
 | `E2E_DB_URL`, `E2E_DB_USERNAME`, `E2E_DB_PASSWORD` | Backend `e2e` profile | Isolated browser-test database |
 | `E2E_JWT_SECRET`, `E2E_JWT_EXPIRATION`, `E2E_JWT_REFRESH_EXPIRATION` | Backend `e2e` profile | JWT configuration for browser tests |
 | `NEXT_PUBLIC_API_URL` | Frontend | Backend base URL |
+| `REDIS_HOST`, `REDIS_PORT` | Backend | Redis cache connection; Compose sets these for the backend service |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | Playwright workflow | E2E administrator login |
 | `E2E_ASSISTANT_EMAIL`, `E2E_ASSISTANT_PASSWORD` | Playwright workflow | E2E assistant login |
 | `E2E_APPOINTMENT_DATE` | Appointment workflow test | Date for which the CI seed creates a doctor schedule |
@@ -395,6 +406,10 @@ cd "backend(springboot)\medapp_backend"
 
 Run the complete backend test suite with `./mvnw test` (or
 `.\mvnw.cmd test` on Windows).
+
+The CI backend job also runs `FileUploadIntegrationTest` to cover validated
+profile image uploads, authentication, retrieval, and cache headers. It starts
+Redis for those integration checks.
 
 Current integration-test areas include authentication, user operations,
 doctors, assistants, appointments, uploads, and a doctor-assistant workflow.
@@ -508,8 +523,9 @@ Playwright writes its report to `playwright-report/` and test artifacts to
 The GitHub Actions workflow is `.github/workflows/ci.yml`. It runs on pushes
 and pull requests targeting `main` and has two jobs:
 
-1. **Backend Integration Tests** starts PostgreSQL, creates a test database,
-   then runs `ApplicationWorkFlowIntegrationTest`.
+1. **Backend Integration Tests** starts PostgreSQL and Redis, creates a test
+   database, then runs `ApplicationWorkFlowIntegrationTest` and
+   `FileUploadIntegrationTest`.
 2. **Frontend Tests** starts a separate PostgreSQL service and the Spring
    backend with the `e2e` profile. Its **Seed the database** step creates E2E
    administrator, doctor, assistant, and patient accounts; assigns the doctor
@@ -541,8 +557,9 @@ through Spring Security.
 ## API overview
 
 The backend API is served from `http://localhost:8080`. Most endpoints require
-a bearer token; `/auth/**`, token refresh, uploads, and API documentation have
-public access as configured by Spring Security.
+a bearer token. Authentication, token refresh, profile-photo reads, and API
+documentation have public access; photo uploads and deletion require a bearer
+token.
 
 | Route prefix | Main responsibility |
 | --- | --- |
@@ -556,6 +573,7 @@ public access as configured by Spring Security.
 | `/availability` | Available appointment slots for a doctor and date |
 | `/notifications` | Notification information |
 | `/upload` | File upload operations |
+| `/uploads/profile` | Public reads for cached profile photos |
 
 Use Swagger UI at `/swagger-ui/index.html` for request and response schemas and
 the complete endpoint list.

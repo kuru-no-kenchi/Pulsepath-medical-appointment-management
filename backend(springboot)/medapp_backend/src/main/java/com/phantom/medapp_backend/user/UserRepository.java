@@ -14,6 +14,8 @@ import jakarta.persistence.LockModeType;
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findUserByEmail(String email);
 
+    boolean existsByPhotoUrlEndingWith(String suffix);
+
     Optional<User> findByResetToken(String resetToken);
 
     boolean existsByEmail(String email);

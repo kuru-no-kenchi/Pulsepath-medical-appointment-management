@@ -1,8 +1,11 @@
 package com.phantom.medapp_backend.uploads;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,7 +43,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
                 "Password123!"
         );
 
-        byte[] imageContent = "fake-jpeg-content".getBytes();
+        byte[] imageContent = jpegBytes();
 
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -50,7 +53,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         );
 
         mockMvc.perform(
-                multipart("/upload/test-profile")
+                multipart("/upload/profile")
                 .header(
                                 "Authorization",
                                 "Bearer " + token
@@ -61,7 +64,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
                 .andExpect(jsonPath("$.url").exists())
                 .andExpect(jsonPath("$.url").value(
                         org.hamcrest.Matchers.containsString(
-                                "/uploads/test-profile/"
+                                "/uploads/profile/"
                         )
                 ));
     }
@@ -83,11 +86,11 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
                 "file",
                 "profile.jpg",
                 "image/jpeg",
-                "fake-jpeg-content".getBytes()
+                jpegBytes()
         );
 
         String response = mockMvc.perform(
-                multipart("/upload/test-profile")
+                multipart("/upload/profile")
                 .header(
                                 "Authorization",
                                 "Bearer " + token
@@ -110,7 +113,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         String url = uploadResponse.url();
 
         assertTrue(
-                url.contains("/uploads/test-profile/")
+                url.contains("/uploads/profile/")
         );
 
         String filename = url.substring(
@@ -119,7 +122,6 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
 
         Path storedFile = Paths.get(
                 properties.getUploadDir(),
-                "test-profile",
                 filename
         );
 
@@ -147,7 +149,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         );
 
         mockMvc.perform(
-                multipart("/upload/test-profile")
+                multipart("/upload/profile")
                 .header(
                                 "Authorization",
                                 "Bearer " + token
@@ -177,7 +179,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         );
 
         mockMvc.perform(
-                multipart("/upload/test-profile")
+                multipart("/upload/profile")
                 .header(
                                 "Authorization",
                                 "Bearer " + token
@@ -185,6 +187,37 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
                         .file(file)
         )
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldRejectImageWithSpoofedContentType() throws Exception {
+        createTestAdmin("upload.spoof@test.com", "Password123!");
+        String token = loginAndGetAccessToken("upload.spoof@test.com", "Password123!");
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "fake.jpg", "image/jpeg", "not-an-image".getBytes()
+        );
+
+        mockMvc.perform(multipart("/upload/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .file(file))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldAcceptValidPngImage() throws Exception {
+        createTestAdmin("upload.png@test.com", "Password123!");
+        String token = loginAndGetAccessToken("upload.png@test.com", "Password123!");
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "profile.png", "image/png", pngBytes()
+        );
+
+        mockMvc.perform(multipart("/upload/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .file(file))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value(
+                        org.hamcrest.Matchers.endsWith(".png")
+                ));
     }
 
     @Test
@@ -211,7 +244,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         );
 
         mockMvc.perform(
-                multipart("/upload/test-profile")
+                multipart("/upload/profile")
                 .header(
                                 "Authorization",
                                 "Bearer " + token
@@ -234,7 +267,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         );
 
         byte[] content
-                = new byte[5 * 1024 * 1024];
+                = paddedJpegBytes(5 * 1024 * 1024);
 
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -244,7 +277,7 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         );
 
         mockMvc.perform(
-                multipart("/upload/test-profile")
+                multipart("/upload/profile")
                 .header(
                                 "Authorization",
                                 "Bearer " + token
@@ -274,11 +307,11 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
                 "file",
                 originalFilename,
                 "image/jpeg",
-                "image-content".getBytes()
+                jpegBytes()
         );
 
         String response = mockMvc.perform(
-                multipart("/upload/test-profile")
+                multipart("/upload/profile")
                 .header(
                                 "Authorization",
                                 "Bearer " + token
@@ -297,5 +330,60 @@ class FileUploadIntegrationTest extends IntegrationTestSupport{
         assertFalse(
                 response.contains("..")
         );
+    }
+
+    @Test
+    void shouldServeUploadedImageWithCacheHeaders() throws Exception {
+        createTestAdmin("image.read@test.com", "Password123!");
+        String token = loginAndGetAccessToken("image.read@test.com", "Password123!");
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "profile.jpg", "image/jpeg", jpegBytes()
+        );
+
+        String response = mockMvc.perform(multipart("/upload/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .file(file))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        UploadResponse uploaded = objectMapper.readValue(response, UploadResponse.class);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(uploaded.url()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentType("image/jpeg"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", org.hamcrest.Matchers.containsString("max-age=31536000")));
+    }
+
+    @Test
+    void shouldRequireAuthenticationForUpload() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "profile.jpg", "image/jpeg", jpegBytes()
+        );
+
+        mockMvc.perform(multipart("/upload/profile").file(file))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private static byte[] jpegBytes() throws Exception {
+        return imageBytes("jpeg");
+    }
+
+    private static byte[] pngBytes() throws Exception {
+        return imageBytes("png");
+    }
+
+    private static byte[] imageBytes(String format) throws Exception {
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ImageIO.write(image, format, output);
+        return output.toByteArray();
+    }
+
+    private static byte[] paddedJpegBytes(int size) throws Exception {
+        byte[] jpeg = jpegBytes();
+        byte[] padded = new byte[size];
+        System.arraycopy(jpeg, 0, padded, 0, jpeg.length);
+        return padded;
     }
 }

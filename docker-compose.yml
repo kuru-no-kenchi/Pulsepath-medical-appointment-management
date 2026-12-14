@@ -34,6 +34,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION: ${JWT_EXPIRATION}
       JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:3000}
@@ -46,11 +48,26 @@ services:
       - ./backend(springboot)/medapp_backend/.env.local
     ports:
       - "8080:8080"
+    volumes:
+      - ./backend(springboot)/medapp_backend/profile:/app/profile
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       mailpit:
         condition: service_started
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: medapp-redis
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   mailpit:
     image: axllent/mailpit:v1.34.1

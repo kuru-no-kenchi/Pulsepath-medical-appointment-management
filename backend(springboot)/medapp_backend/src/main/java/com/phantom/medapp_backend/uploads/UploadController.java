@@ -1,6 +1,7 @@
 package com.phantom.medapp_backend.uploads;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,5 +29,11 @@ public class UploadController {
         String url = fileStorageService.upload(file, folder);
 
         return ResponseEntity.ok(new UploadResponse(url));
+    }
+
+    @DeleteMapping("/profile/{filename}")
+    public ResponseEntity<Void> deleteUnusedProfileImage(@PathVariable String filename) throws Exception {
+        fileStorageService.deleteProfileImageIfUnused(filename);
+        return ResponseEntity.noContent().build();
     }
 }
