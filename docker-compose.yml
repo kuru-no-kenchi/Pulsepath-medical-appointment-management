@@ -34,11 +34,30 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION: ${JWT_EXPIRATION}
       JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:3000}
+      MAIL_USERNAME: ""
+      MAIL_PASSWORD: ""
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: "false"
+    env_file:
+      - ./backend(springboot)/medapp_backend/.env.local
     ports:
       - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    container_name: medapp-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
   frontend:
     build:

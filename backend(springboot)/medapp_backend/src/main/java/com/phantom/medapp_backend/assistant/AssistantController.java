@@ -193,7 +193,7 @@ public class AssistantController {
             to display doctor availability.
             """
     )
-    @GetMapping("/scheedule//doctor/{doctorId}")
+    @GetMapping("/doctors/{doctorId}/schedules")
     public List<DoctorScheduleResponse> getSchedules(@PathVariable UUID doctorId) {
         return assistantService.getDoctorSchedules(doctorId);
     }

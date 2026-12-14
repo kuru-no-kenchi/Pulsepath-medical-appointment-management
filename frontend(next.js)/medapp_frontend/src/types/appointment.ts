@@ -1,4 +1,4 @@
-import { AssistantDoctor } from "./assistant";
+
 import { Field } from "./fields";
 
 export type AppointmentStatus =
@@ -58,7 +58,7 @@ export interface AppointmentRequest {
   appointmentDate: string;
   startTime: string;
   reason: string;
-  doctor?: AssistantDoctor;
+  doctor?: Pick<DoctorSummary, "id">;
   assistant?: AssistantSummary;
   patient?: PatientSummary;
   status?: AppointmentStatus;

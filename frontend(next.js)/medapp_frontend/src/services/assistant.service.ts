@@ -3,8 +3,12 @@ import {
   AppointmentRequest,
   AppointmentRescheduleRequest,
 } from "@/types/appointment";
-import { AssistantRequest } from "@/types/assistant";
-import { DoctorScheduleRequest } from "@/types/doctor";
+import type {
+  AssistantDoctor,
+  AssistantRequest,
+  DoctorSchedule,
+} from "@/types/assistant";
+import type { DoctorScheduleRequest } from "@/types/doctor";
 
 const ASSISTANT_URL = "/assistant";
 
@@ -32,8 +36,15 @@ export const assistantService = {
     return response.data;
   },
 
-  async getManagedDoctors() {
+  async getManagedDoctors(): Promise<AssistantDoctor[]> {
     const response = await API.get(`${ASSISTANT_URL}/my/doctors`);
+    return response.data;
+  },
+
+  async getDoctorSchedules(doctorId: string): Promise<DoctorSchedule[]> {
+    const response = await API.get(
+      `${ASSISTANT_URL}/doctors/${doctorId}/schedules`,
+    );
     return response.data;
   },
 

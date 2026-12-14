@@ -9,8 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.phantom.medapp_backend.auth.dto.AuthResponse;
-import com.phantom.medapp_backend.user.UserService;
-import com.phantom.medapp_backend.user.dto.ResetPasswordRequest;
+import com.phantom.medapp_backend.user.dto.*;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -28,33 +27,27 @@ import lombok.RequiredArgsConstructor;
 public class AuthController {
 
     private final AuthService authService;
-    private final UserService userService;
 
-    @Operation(
-            summary = "Register a new user",
-            description = """
+    @Operation(summary = "Register a new user", description = """
             Creates a new user account in the system.
 
             Available roles:
             - PATIENT (self-registration)
-            
+
             The system validates:
             - Unique email address
             - Required fields
             - Password format
 
             After successful registration, the user can authenticate using the login endpoint.
-            """
-    )
+            """)
     @PostMapping("register")
     public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request) {
         authService.register(request);
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(
-            summary = "Authenticate user",
-            description = """
+    @Operation(summary = "Authenticate user", description = """
             Authenticates a user using email and password.
 
             Returns a JWT access token that must be used
@@ -62,8 +55,7 @@ public class AuthController {
 
             Example:
             Authorization: Bearer <jwt-token>
-            """
-    )
+            """)
     @PostMapping("login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
@@ -76,19 +68,20 @@ public class AuthController {
 
         ResponseCookie cookie = AuthService.clearRefreshCookie();
 
-        response.addHeader(
-                HttpHeaders.SET_COOKIE,
-                cookie.toString()
-        );
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
         return ResponseEntity.ok().build();
     }
 
-    @PostMapping("/reset-password")
-    public ResponseEntity<Void> resetPassword(
-            @Valid @RequestBody ResetPasswordRequest request
-    ) {
-        userService.resetPassword(request);
-        return ResponseEntity.ok(null);
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<Void> requestPasswordReset(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.requestPasswordReset(request.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/password-reset/complete")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -15,6 +15,22 @@ export interface AssistantDoctor {
   todayAppointments: number;
 }
 
+export type DoctorScheduleDay =
+  | "MONDAY"
+  | "TUESDAY"
+  | "WEDNESDAY"
+  | "THURSDAY"
+  | "FRIDAY"
+  | "SATURDAY"
+  | "SUNDAY";
+
+export interface DoctorSchedule {
+  id: string;
+  dayOfWeek: DoctorScheduleDay;
+  startTime: string;
+  endTime: string;
+}
+
 export type AssistantRequest = UserRequest;
 
 export interface AssistantStats {

@@ -11,7 +11,6 @@ import {
   useDoctorsByAssistant,
   usePatientsByAssistant,
 } from "@/hooks/useAssistant";
-import { Doctor } from "@/types/doctor";
 import { Patient } from "@/types/patients";
 import { Assistant } from "@/types/assistant";
 import {
@@ -136,7 +135,7 @@ export default function AppointmentForm({
 
   const onSubmit = async (data: AppointmentForm) => {
     const selectedDoctor = doctors.find(
-      (doctor: Doctor) => doctor.id === data.doctorId,
+      (doctor) => doctor.id === data.doctorId,
     );
     const selectedPatient = patients.find(
       (patient: Patient) => patient.id === data.patientId,
@@ -152,7 +151,7 @@ export default function AppointmentForm({
       appointmentDate: data.appointmentDate,
       startTime: data.startTime,
       reason: data.reason,
-      doctor: selectedDoctor,
+      doctor: { id: selectedDoctor.id },
       patient: selectedPatient,
       assistant: selectedAssistant,
       status: "CONFIRMED",
@@ -278,9 +277,12 @@ export default function AppointmentForm({
                 value={selectedDoctorId}
                 placeholder="Select doctor"
                 disabled={mode === "reschedule"}
-                options={doctors.map((d: Doctor) => ({
-                  value: d.id,
-                  label: `Dr. ${capitalizeName(d.firstName)} ${capitalizeName(d.lastName)}`,
+                options={doctors.map((doctor) => ({
+                  value: doctor.id,
+                  label:
+                    "fullName" in doctor
+                      ? `Dr. ${capitalizeName(doctor.fullName)}`
+                      : `Dr. ${capitalizeName(doctor.firstName)} ${capitalizeName(doctor.lastName)}`,
                 }))}
                 onChange={(value) => {
                   setValue("doctorId", value, { shouldValidate: true });

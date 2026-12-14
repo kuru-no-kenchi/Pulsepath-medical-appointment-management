@@ -1,5 +1,11 @@
 import API from "@/lib/axios";
-import { UserResponse, LoginRequest, RegisterRequest, ResetPasswordRequest } from "@/types/user";
+import {
+  ForgotPasswordRequest,
+  UserResponse,
+  LoginRequest,
+  RegisterRequest,
+  ResetPasswordRequest,
+} from "@/types/user";
 
 export const authService = {
   async register(data: RegisterRequest): Promise<void> {
@@ -16,9 +22,12 @@ export const authService = {
     return response.data;
   },
 
-  async resetPassword(data : ResetPasswordRequest) {
-    const response = await API.post("/auth/reset-password", data);
-    return response.data;
+  async requestPasswordReset(data: ForgotPasswordRequest): Promise<void> {
+    await API.post("/auth/password-reset/request", data);
+  },
+
+  async resetPassword(data: ResetPasswordRequest): Promise<void> {
+    await API.post("/auth/password-reset/complete", data);
   },
 
   async logout(): Promise<void> {

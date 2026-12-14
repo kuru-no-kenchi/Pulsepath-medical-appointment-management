@@ -41,9 +41,14 @@ export interface UserRequest {
   photoUrl?: string;
 }
 
-export interface ResetPasswordRequest {
+export interface ForgotPasswordRequest {
   email: string;
+}
+
+export interface ResetPasswordRequest {
+  token: string;
   newPassword: string;
+  confirmPassword: string;
 }
 
 export const userFields: Field[] = [
