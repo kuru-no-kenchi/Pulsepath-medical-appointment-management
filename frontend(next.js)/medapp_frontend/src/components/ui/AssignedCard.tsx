@@ -161,6 +161,7 @@ export default function AssignedCard({
                         alt={person.fullName}
                         width={44}
                         height={44}
+                        unoptimized
                         className="h-full w-full object-cover"
                       />
                     ) : (

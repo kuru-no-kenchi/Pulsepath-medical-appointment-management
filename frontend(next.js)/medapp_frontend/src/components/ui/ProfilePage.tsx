@@ -123,6 +123,7 @@ export default function ProfilePage<T extends { active: unknown }>({
                       <Image
                         src={getImageUrl(getFieldValue(field.name))}
                         alt="Profile"
+                        unoptimized
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -133,7 +134,7 @@ export default function ProfilePage<T extends { active: unknown }>({
                   {editing && (
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png"
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;

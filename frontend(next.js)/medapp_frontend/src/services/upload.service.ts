@@ -7,11 +7,10 @@ export async function uploadImage(file: File, folder: string): Promise<string> {
 
   formData.append("file", file);
 
-  const { data } = await API.post(`${API_BASE_URL}/upload/${folder}`, formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
+  const { data } = await API.post(
+    `/upload/${encodeURIComponent(folder)}`,
+    formData,
+  );
 
   return data.url;
 }

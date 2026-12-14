@@ -42,7 +42,7 @@ public class SecurityConfig {
                     .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/auth/**", "/upload/**", "/uploads/**", "/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html", "/token/**").permitAll()
+                .requestMatchers("/auth/**", "/uploads/**", "/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html", "/token/**").permitAll()
                 .requestMatchers("/users/**").authenticated()
                 .requestMatchers("/availability/**").authenticated()
                 .requestMatchers("/admin/**").hasRole("ADMIN")

@@ -89,6 +89,7 @@ export default function Sidebar({
                 <Image
                   src={getImageUrl(photoUrl!)}
                   alt={displayName}
+                  unoptimized
                   onError={() => setFailedPhotoUrl(photoUrl ?? null)}
                   className="w-full h-full object-cover"
                 />

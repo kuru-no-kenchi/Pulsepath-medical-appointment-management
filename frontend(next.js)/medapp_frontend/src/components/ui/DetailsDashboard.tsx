@@ -150,6 +150,7 @@ export default function DetailsDashboard<T extends { active: unknown }>({
                       <Image
                         src={getImageUrl(getFieldValue(field.name))}
                         alt={field.label}
+                        unoptimized
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -160,7 +161,7 @@ export default function DetailsDashboard<T extends { active: unknown }>({
                   {editing && !field.readOnly && (
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png"
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
