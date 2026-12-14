@@ -36,7 +36,7 @@ public class StorageService {
             throw new ArgumentNotValidException("Maximum file size is 5MB.");
         }
 
-        if (folder == null || !folder.matches("[A-Za-z0-9_-]{1,50}")) {
+        if (!"profile".equals(folder)) {
             throw new ArgumentNotValidException("Invalid upload folder.");
         }
 
@@ -45,11 +45,7 @@ public class StorageService {
 
         String filename = UUID.randomUUID() + "." + extension;
 
-        Path uploadRoot = Paths.get(properties.getUploadDir()).toAbsolutePath().normalize();
-        Path uploadPath = uploadRoot.resolve(folder).normalize();
-        if (!uploadPath.startsWith(uploadRoot)) {
-            throw new ArgumentNotValidException("Invalid upload folder.");
-        }
+        Path uploadPath = Paths.get(properties.getUploadDir()).toAbsolutePath().normalize();
 
         Files.createDirectories(uploadPath);
 
@@ -57,7 +53,7 @@ public class StorageService {
 
         Files.copy(new ByteArrayInputStream(content), target, StandardCopyOption.REPLACE_EXISTING);
 
-        return "/uploads/" + folder + "/" + filename;
+        return "/uploads/profile/" + filename;
     }
 
     private String detectImageExtension(byte[] content, String declaredContentType) {

@@ -1,3 +1,2 @@
 file:
-  # Storage root is the backend module directory; profile photos go in ./profile.
-  upload-dir: .
+  upload-dir: profile
