@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------
-  # Backend integration tests (unchanged, own PostgreSQL database)
+  # Backend integration tests
   # ---------------------------------------------------------------
   backend-test:
     name: Backend Integration Tests
@@ -26,10 +26,10 @@ jobs:
 
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18.4
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.YOU_INTEGRATION_TEST_DB_PASSWORD }}
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -50,14 +50,14 @@ jobs:
 
     defaults:
       run:
-        working-directory: ${{ vars.YOUR_BACKEND_DIRECTORY }}
+        working-directory: backend(springboot)/medapp_backend
 
     env:
       APP_NAME: MedApp
       TEST_DB_URL: jdbc:postgresql://localhost:5432/medapp_test_db
       TEST_DB_USERNAME: postgres
       TEST_DB_PASSWORD: postgres
-      TEST_JWT_SECRET: ${{ secrets.TEST_JWT_SECRET }}
+      TEST_JWT_SECRET: bWVkYXBwLWNpLXRlc3Qtand0LXNlY3JldC0zMi1ieXRlcw==
       TEST_JWT_EXPIRATION: 900000
       TEST_JWT_REFRESH_EXPIRATION: 604800000
       REDIS_HOST: localhost
@@ -66,14 +66,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "22"
+          java-version: "21"
           cache: maven
+          cache-dependency-path: backend(springboot)/medapp_backend/pom.xml
 
       - name: Create integration test database
         env:
@@ -86,7 +87,7 @@ jobs:
             -c "CREATE DATABASE medapp_test_db;"
 
       - name: Run backend integration tests
-        run: ./mvnw -Dtest=ApplicationWorkFlowIntegrationTest,FileUploadIntegrationTest test
+        run: ./mvnw test
 
   # ---------------------------------------------------------------
   # Frontend build + Playwright E2E (own PostgreSQL database)
@@ -98,7 +99,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18.4
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -125,24 +126,15 @@ jobs:
       E2E_DB_URL: jdbc:postgresql://localhost:5432/medapp_e2e_db
       E2E_DB_USERNAME: postgres
       E2E_DB_PASSWORD: postgres
-      E2E_JWT_SECRET: ${{ secrets.E2E_JWT_SECRET }}
+      E2E_JWT_SECRET: bWVkYXBwLWNpLWUyZS1qd3Qtc2VjcmV0LTMyLWJ5dGVz
       E2E_JWT_EXPIRATION: 900000
       E2E_JWT_REFRESH_EXPIRATION: 604800000
       REDIS_HOST: localhost
       REDIS_PORT: 6379
       NEXT_PUBLIC_API_URL: http://localhost:8080
-      E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
-      E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
-      E2E_DOCTOR_EMAIL: ${{ secrets.E2E_DOCTOR_EMAIL }}
-      E2E_DOCTOR_PASSWORD: ${{ secrets.E2E_DOCTOR_PASSWORD }}
-      E2E_ASSISTANT_EMAIL: ${{ secrets.E2E_ASSISTANT_EMAIL }}
-      E2E_ASSISTANT_PASSWORD: ${{ secrets.E2E_ASSISTANT_PASSWORD }}
-      E2E_PATIENT_EMAIL: ${{ secrets.E2E_PATIENT_EMAIL }}
-      E2E_PATIENT_PASSWORD: ${{ secrets.E2E_PATIENT_PASSWORD }}
-
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Create E2E database
         env:
@@ -155,14 +147,15 @@ jobs:
             -c "CREATE DATABASE medapp_e2e_db;"
 
       - name: Set up Java
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "22"
+          java-version: "21"
           cache: maven
+          cache-dependency-path: backend(springboot)/medapp_backend/pom.xml
 
       - name: Start backend server
-        working-directory: ${{ vars.YOUR_BACKEND_DIRECTORY }}
+        working-directory: backend(springboot)/medapp_backend
         shell: bash
         run: |
           nohup ./mvnw spring-boot:run \
@@ -274,22 +267,22 @@ jobs:
           SQL
 
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: ${{ vars.YOUR_FRONTEND_DIRECTORY }}/package-lock.json
+          cache-dependency-path: frontend(next.js)/medapp_frontend/package-lock.json
 
       - name: Install frontend dependencies
-        working-directory: ${{ vars.YOUR_FRONTEND_DIRECTORY }}
+        working-directory: frontend(next.js)/medapp_frontend
         run: npm ci
 
       - name: Lint frontend
-        working-directory: ${{ vars.YOUR_FRONTEND_DIRECTORY }}
+        working-directory: frontend(next.js)/medapp_frontend
         run: npm run lint
 
       - name: Build frontend
-        working-directory: ${{ vars.YOUR_FRONTEND_DIRECTORY }}
+        working-directory: frontend(next.js)/medapp_frontend
         run: npm run build
 
       # -------------------------
@@ -298,18 +291,18 @@ jobs:
       # Chromium only for speed. To run all browsers, use
       # `npx playwright install --with-deps`.
       - name: Install Playwright browsers
-        working-directory: ${{ vars.YOUR_FRONTEND_DIRECTORY }}
+        working-directory: frontend(next.js)/medapp_frontend
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E tests
-        working-directory: ${{ vars.YOUR_FRONTEND_DIRECTORY }}
+        working-directory: frontend(next.js)/medapp_frontend
         run: npx playwright test tests/auth.spec.ts tests/application.workflow.spec.ts --project=chromium
 
       - name: Upload Playwright test results
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
           name: playwright-test-results
-          path: ${{ vars.YOUR_FRONTEND_DIRECTORY }}/test-results/
+          path: frontend(next.js)/medapp_frontend/test-results/
           if-no-files-found: ignore
           retention-days: 14
