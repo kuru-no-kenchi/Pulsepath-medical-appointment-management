@@ -31,7 +31,6 @@ export async function deleteProfileImageIfUnused(photoUrl: string): Promise<void
   try {
     if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
       const imageUrl = new URL(photoUrl);
-      if (!API_BASE_URL || imageUrl.origin !== new URL(API_BASE_URL).origin) return;
       pathname = imageUrl.pathname;
     } else {
       pathname = photoUrl.split("?")[0];
@@ -49,9 +48,12 @@ export async function deleteProfileImageIfUnused(photoUrl: string): Promise<void
 export function getImageUrl(photoUrl: string): string {
   if (!photoUrl) return "";
 
-  if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
-    return photoUrl;
-  }
+  const pathname = photoUrl.startsWith("http://") || photoUrl.startsWith("https://")
+    ? new URL(photoUrl).pathname
+    : photoUrl;
 
-  return `${API_BASE_URL}${photoUrl.startsWith("/") ? "" : "/"}${photoUrl}`;
+  // Images and API calls share the HTTPS origin; nginx strips /api before
+  // forwarding the request to Spring Boot. Normalize legacy absolute URLs too.
+  const apiBase = API_BASE_URL || "/api";
+  return `${apiBase}${pathname.startsWith("/") ? "" : "/"}${pathname}`;
 }

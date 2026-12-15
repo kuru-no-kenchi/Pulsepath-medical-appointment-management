@@ -57,8 +57,11 @@ public class AuthController {
             Authorization: Bearer <jwt-token>
             """)
     @PostMapping("login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public ResponseEntity<AuthResponse> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        return authService.login(request, servletRequest);
     }
 
     @PostMapping("/logout")
@@ -66,7 +69,7 @@ public class AuthController {
 
         authService.logout(request);
 
-        ResponseCookie cookie = AuthService.clearRefreshCookie();
+        ResponseCookie cookie = AuthService.clearRefreshCookie(request.isSecure());
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 

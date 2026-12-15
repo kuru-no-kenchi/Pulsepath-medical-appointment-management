@@ -8,4 +8,5 @@ public class LoginRequest {
     public String email;
     @NotBlank
     public String password;
+    public boolean rememberMe;
 }

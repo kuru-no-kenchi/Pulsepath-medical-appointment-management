@@ -1,9 +1,15 @@
 import { Page } from "@playwright/test";
 
-export async function login(page: Page, email: string, password: string) {
+export async function login(
+  page: Page,
+  email: string,
+  password: string,
+  rememberMe = false,
+) {
   await page.goto("/login");
   await page.getByLabel(/Email/i).fill(email);
   await page.getByRole("textbox", { name: "Password" }).fill(password);
+  if (rememberMe) await page.getByLabel(/Remember me/i).check();
   await page.getByRole("button", { name: /login/i }).click();
   await page.waitForURL(/\/loading\?role=/, { timeout: 15_000 });
 }

@@ -33,6 +33,49 @@ test("unauthenticated user cannot access dashboard", async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard/);
 });
 
+test("unchecked Remember me uses tab storage and a session cookie", async ({ page }) => {
+  if (!adminEmail || !adminPassword) throw new Error("Missing admin credentials.");
+  await login(page, adminEmail, adminPassword);
+
+  const storage = await page.evaluate(() => ({
+    sessionToken: sessionStorage.getItem("token"),
+    persistentToken: localStorage.getItem("token"),
+  }));
+  expect(storage.sessionToken).toBeTruthy();
+  expect(storage.persistentToken).toBeNull();
+
+  const cookie = (await page.context().cookies()).find((item) => item.name === "refreshToken");
+  expect(cookie).toBeTruthy();
+  expect(cookie?.expires).toBe(-1);
+});
+
+test("unchecked session can initialize another tab from its session cookie", async ({ page }) => {
+  if (!adminEmail || !adminPassword) throw new Error("Missing admin credentials.");
+  await login(page, adminEmail, adminPassword);
+
+  const secondTab = await page.context().newPage();
+  await secondTab.goto("/");
+  await expect.poll(() => secondTab.evaluate(() => sessionStorage.getItem("token")))
+    .toBeTruthy();
+});
+
+test("checked Remember me persists the login across browser restarts", async ({ page }) => {
+  if (!adminEmail || !adminPassword) throw new Error("Missing admin credentials.");
+  await login(page, adminEmail, adminPassword, true);
+
+  const storage = await page.evaluate(() => ({
+    sessionToken: sessionStorage.getItem("token"),
+    persistentToken: localStorage.getItem("token"),
+    rememberMe: localStorage.getItem("rememberMe"),
+  }));
+  expect(storage.sessionToken).toBeNull();
+  expect(storage.persistentToken).toBeTruthy();
+  expect(storage.rememberMe).toBe("true");
+
+  const cookie = (await page.context().cookies()).find((item) => item.name === "refreshToken");
+  expect(cookie?.expires).toBeGreaterThan(Date.now() / 1000);
+});
+
 test("user can logout", async ({ page }) => {
   if (!adminEmail || !adminPassword) {
     throw new Error("Missing EMAIL or PASSWORD .");

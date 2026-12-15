@@ -303,7 +303,7 @@ jobs:
 
       - name: Run Playwright E2E tests
         working-directory: ${{ vars.YOUR_FRONTEND_DIRECTORY }}
-        run: npx playwright test tests/application.workflow.spec.ts --project=chromium
+        run: npx playwright test tests/auth.spec.ts tests/application.workflow.spec.ts --project=chromium
 
       - name: Upload Playwright test results
         if: ${{ !cancelled() }}

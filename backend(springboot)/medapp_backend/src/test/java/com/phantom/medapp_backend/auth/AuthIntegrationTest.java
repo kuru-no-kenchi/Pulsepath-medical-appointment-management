@@ -1,6 +1,8 @@
 package com.phantom.medapp_backend.auth;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -68,7 +70,7 @@ class AuthIntegrationTest {
                     "password":"Password123!"
                 }
                 """;
-        mockMvc.perform(
+        MvcResult loginResult = mockMvc.perform(
                 post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody)
@@ -76,7 +78,37 @@ class AuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").exists())
                 .andExpect(jsonPath("$.role").value("ADMIN"))
-                .andExpect(cookie().exists("refreshToken"));
+                .andExpect(cookie().exists("refreshToken"))
+                .andReturn();
+
+        assertFalse(loginResult.getResponse().getHeader("Set-Cookie").contains("Max-Age="));
+    }
+
+    @Test
+    void shouldCreatePersistentSecureCookieWhenRememberMeIsChecked() throws Exception {
+        User user = new User();
+        user.setFirstName("Remember");
+        user.setLastName("User");
+        user.setEmail("remember@test.com");
+        user.setPhone("0600000090");
+        user.setPassword(passwordEncoder.encode("Password123!"));
+        user.setRole(Role.ADMIN);
+        userRepository.save(user);
+
+        String requestBody = """
+                {"email":"remember@test.com","password":"Password123!","rememberMe":true}
+                """;
+        MvcResult result = mockMvc.perform(post("/auth/login")
+                        .secure(true)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        assertTrue(setCookie.contains("Max-Age="));
+        assertTrue(setCookie.contains("Secure"));
+        assertTrue(setCookie.contains("SameSite=None"));
     }
     
     @Test
@@ -166,12 +198,14 @@ class AuthIntegrationTest {
         String loginRequest = """
         {
             "email": "rotation@test.com",
-            "password": "Password123!"
+            "password": "Password123!",
+            "rememberMe": true
         }
         """;
 
         MvcResult loginResult = mockMvc.perform(
                 post("/auth/login")
+                        .secure(true)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginRequest)
         )
@@ -188,6 +222,7 @@ class AuthIntegrationTest {
         // 4. Refresh → Refresh B
         MvcResult refreshResult = mockMvc.perform(
                 post("/token/refresh")
+                        .secure(true)
                         .cookie(refreshA)
         )
                 .andExpect(status().isOk())
@@ -198,6 +233,7 @@ class AuthIntegrationTest {
                         .getCookie("refreshToken");
 
         assertNotNull(refreshB);
+        assertTrue(refreshResult.getResponse().getHeader("Set-Cookie").contains("Max-Age="));
 
         // 5. Refresh A must now fail
         mockMvc.perform(

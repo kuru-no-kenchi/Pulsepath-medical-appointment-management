@@ -11,25 +11,29 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
-  const [loading] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuth();
   const router = useRouter();
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoading(true);
 
     try {
       const response = await authService.login({
         email,
         password,
+        rememberMe,
       });
 
-      login(response.token, response.role);
+      login(response.token, response.role, rememberMe);
 
       router.push(`/loading?role=${response.role}`);
     } catch (error) {
       console.error(error);
       toast.error("Invalid email or password");
+    } finally {
+      setLoading(false);
     }
   };
   return (

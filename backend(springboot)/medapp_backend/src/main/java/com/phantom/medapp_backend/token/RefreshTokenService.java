@@ -22,10 +22,13 @@ public class RefreshTokenService {
     @Value("${jwt.refresh-expiration}")
     private long refreshExpiration;
 
+    @Value("${jwt.session-refresh-expiration:28800000}")
+    private long sessionRefreshExpiration;
+
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Transactional
-    public RefreshToken createRefreshToken(User user) {
+    public RefreshToken createRefreshToken(User user, boolean rememberMe) {
 
         byte[] randomBytes = new byte[64];
         secureRandom.nextBytes(randomBytes);
@@ -37,7 +40,8 @@ public class RefreshTokenService {
         RefreshToken refreshToken = new RefreshToken(
                 token,
                 user,
-                Instant.now().plusMillis(refreshExpiration)
+                Instant.now().plusMillis(expirationFor(rememberMe)),
+                rememberMe
         );
 
         return refreshTokenRepository.save(refreshToken);
@@ -117,7 +121,8 @@ public class RefreshTokenService {
                 RefreshToken newToken = new RefreshToken(
                                 generateTokenValue(),
                                 oldToken.getUser(),
-                                Instant.now().plusMillis(refreshExpiration)
+                                Instant.now().plusMillis(expirationFor(oldToken.isRememberMe())),
+                                oldToken.isRememberMe()
                 );
 
         return refreshTokenRepository.save(newToken);
@@ -133,4 +138,8 @@ public class RefreshTokenService {
                 secureRandom.nextBytes(randomBytes);
                 return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
         }
+
+    private long expirationFor(boolean rememberMe) {
+        return rememberMe ? refreshExpiration : sessionRefreshExpiration;
+    }
 }

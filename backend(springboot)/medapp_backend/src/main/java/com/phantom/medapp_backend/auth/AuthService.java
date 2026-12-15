@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 
@@ -77,7 +78,7 @@ public class AuthService {
                 user.getFullName() + "has registered for the first time to this application");
     }
 
-    public ResponseEntity<AuthResponse> login(LoginRequest request) {
+    public ResponseEntity<AuthResponse> login(LoginRequest request, HttpServletRequest servletRequest) {
         if (request.email == null || request.password == null) {
             throw new MissingCredentialsException("Credentials are missing");
         }
@@ -88,8 +89,8 @@ public class AuthService {
         }
         String accessToken = jwtService.generateToken(user);
 
-        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
-        ResponseCookie cookie = createRefreshCookie(refreshToken.getToken());
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user, request.rememberMe);
+        ResponseCookie cookie = createRefreshCookie(refreshToken, servletRequest.isSecure());
         auditLogService.log(user, AuditLogAction.LOGIN, "USER", user.getId(), user.getFullName() + "loged in");
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString()).body(new AuthResponse(accessToken,
                 user.getEmail(), user.getRole().name(), user.getFirstName(), user.getLastName()));
@@ -118,14 +119,23 @@ public class AuthService {
         return null;
     }
 
-    public static ResponseCookie createRefreshCookie(String token) {
-        return ResponseCookie.from("refreshToken", token).httpOnly(true).secure(false) // Set true when running behind
-                                                                                       // HTTPS.
-                .sameSite("Lax").path("/").maxAge(Duration.ofDays(7)).build();
+    public static ResponseCookie createRefreshCookie(RefreshToken refreshToken, boolean secure) {
+        ResponseCookie.ResponseCookieBuilder cookie = ResponseCookie.from("refreshToken", refreshToken.getToken())
+                .httpOnly(true)
+                .secure(secure)
+                .sameSite(secure ? "None" : "Lax")
+                .path("/");
+
+        if (refreshToken.isRememberMe()) {
+            Duration remaining = Duration.between(Instant.now(), refreshToken.getExpiresAt());
+            cookie.maxAge(remaining.isNegative() ? Duration.ZERO : remaining);
+        }
+        return cookie.build();
     }
 
-    public static ResponseCookie clearRefreshCookie() {
-        return ResponseCookie.from("refreshToken", "").httpOnly(true).secure(false).sameSite("Lax").path("/")
+    public static ResponseCookie clearRefreshCookie(boolean secure) {
+        return ResponseCookie.from("refreshToken", "").httpOnly(true).secure(secure)
+                .sameSite(secure ? "None" : "Lax").path("/")
                 .maxAge(Duration.ZERO).build();
     }
 

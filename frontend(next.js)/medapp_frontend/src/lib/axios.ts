@@ -1,4 +1,9 @@
 import { ApiError, ApiErrorCode } from "@/types/error";
+import {
+  clearStoredAuth,
+  getStoredAccessToken,
+  updateStoredAuth,
+} from "@/lib/auth-storage";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
@@ -9,7 +14,7 @@ const API = axios.create({
 });
 
 API.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = localStorage.getItem("token");
+  const token = getStoredAccessToken();
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -153,9 +158,10 @@ API.interceptors.response.use(
     }
 
     if (originalRequest.url?.includes("/token/refresh")) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("role");
-      window.location.href = "/login";
+      clearStoredAuth();
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
       return Promise.reject(normalizeApiError(error));
     }
 
@@ -178,8 +184,7 @@ API.interceptors.response.use(
       const newToken = response.data.token;
       const newRole = response.data.role;
 
-      localStorage.setItem("token", newToken);
-      localStorage.setItem("role", newRole);
+      updateStoredAuth(newToken, newRole);
 
       processQueue(null, newToken);
 
@@ -187,8 +192,7 @@ API.interceptors.response.use(
       return API(originalRequest);
     } catch (refreshError) {
       processQueue(refreshError, null);
-      localStorage.removeItem("token");
-      localStorage.removeItem("role");
+      clearStoredAuth();
       window.location.href = "/login";
       return Promise.reject(normalizeApiError(refreshError));
     } finally {

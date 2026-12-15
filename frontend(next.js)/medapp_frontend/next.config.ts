@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-const apiOrigin = apiUrl ? new URL(apiUrl) : null;
+const apiOrigin = apiUrl?.startsWith("http") ? new URL(apiUrl) : null;
 
 const nextConfig: NextConfig = {
   images: {
+    localPatterns: [{ pathname: "/api/uploads/**" }],
     remotePatterns: apiOrigin
       ? [
           {
@@ -15,6 +16,14 @@ const nextConfig: NextConfig = {
           },
         ]
       : [],
+  },
+  async rewrites() {
+    // Next's image optimizer fetches local image paths from the Next server,
+    // while nginx sends browser API requests directly to Spring Boot.
+    if (apiUrl === "/api") {
+      return [{ source: "/api/:path*", destination: "http://backend:8080/:path*" }];
+    }
+    return [];
   },
   reactCompiler: true,
 };

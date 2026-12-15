@@ -46,7 +46,7 @@ public class RefreshTokenController {
         String newAccessToken
                 = jwtService.generateToken(user);
 
-        ResponseCookie cookie = AuthService.createRefreshCookie(newRefreshToken.getToken());
+        ResponseCookie cookie = AuthService.createRefreshCookie(newRefreshToken, request.isSecure());
 
         response.addHeader(
                 HttpHeaders.SET_COOKIE,

@@ -3,6 +3,13 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authService } from "@/services/auth.service";
+import {
+  clearStoredAuth,
+  hasAuthSessionHint,
+  readStoredAuth,
+  storeAuth,
+  updateStoredAuth,
+} from "@/lib/auth-storage";
 
 interface AuthState {
   token: string | null;
@@ -11,7 +18,7 @@ interface AuthState {
 
 interface AuthContextType {
   auth: AuthState;
-  login: (token: string, role: string) => void;
+  login: (token: string, role: string, rememberMe: boolean) => void;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
   loading: boolean;
@@ -31,14 +38,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const initializeAuth = async () => {
       try {
-        const token = localStorage.getItem("token");
-        const role = localStorage.getItem("role");
+        const { token, role } = readStoredAuth();
 
         if (token && role) {
           setAuth({
             token,
             role,
           });
+        } else if (hasAuthSessionHint()) {
+          try {
+            const refreshed = await authService.refresh();
+            updateStoredAuth(refreshed.token, refreshed.role);
+            setAuth({ token: refreshed.token, role: refreshed.role });
+          } catch {
+            clearStoredAuth();
+            setAuth({ token: null, role: null });
+          }
         } else {
           setAuth({
             token: null,
@@ -53,10 +68,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     initializeAuth();
   }, []);
 
-  const login = (token: string, role: string) => {
+  const login = (token: string, role: string, rememberMe: boolean) => {
     queryClient.clear();
-    localStorage.setItem("token", token);
-    localStorage.setItem("role", role);
+    storeAuth(token, role, rememberMe);
     setAuth({
       token,
       role,
@@ -70,8 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error("Logout failed:", error);
     } finally {
       queryClient.clear();
-      localStorage.removeItem("token");
-      localStorage.removeItem("role");
+      clearStoredAuth();
       setAuth({
         token: null,
         role: null,

@@ -71,13 +71,15 @@ The root `docker-compose.yml` runs the complete application as three services:
 | Service | Container | Host address | Purpose |
 | --- | --- | --- | --- |
 | `postgres` | `medapp-postgres` | `localhost:5332` | PostgreSQL database `medapp` |
-| `backend` | `medapp-backend` | `http://localhost:8080` | Spring Boot REST API |
-| `frontend` | `medapp-frontend` | `http://localhost:3000` | Next.js web application |
+| `backend` | `medapp-backend` | Internal to Docker | Spring Boot REST API behind nginx |
+| `frontend` | `medapp-frontend` | Internal to Docker | Next.js web application behind nginx |
+| `proxy` | `medapp-proxy` | `https://pulsepath.test` | HTTPS reverse proxy |
 
 Docker Compose builds the backend and frontend images from their Dockerfiles.
 The backend waits for PostgreSQL and Redis before starting. The frontend
-uses `NEXT_PUBLIC_API_URL` at build time; when accessing the app in a browser
-on the same machine, set it to `http://localhost:8080`.
+uses `NEXT_PUBLIC_API_URL` at build time. In Docker Compose, nginx serves both
+the app and API through one HTTPS origin (`https://pulsepath.test`), with API calls
+under `/api`.
 
 ### 1. Configure Docker Compose
 
@@ -89,7 +91,7 @@ DB_PASSWORD=replace_with_a_local_database_password
 JWT_SECRET=replace_with_a_private_signing_secret
 JWT_EXPIRATION=900000
 JWT_REFRESH_EXPIRATION=604800000
-NEXT_PUBLIC_API_URL=http://localhost:8080
+NEXT_PUBLIC_API_URL=/api
 ```
 
 Compose reads these variables to configure the database and backend and to
@@ -98,7 +100,8 @@ Generate a strong, private JWT secret rather than using the example value.
 
 ### 2. Build and start all services
 
-Run these commands from the repository root:
+First complete the HTTPS certificate setup below. Then run these commands from
+the repository root:
 
 ```powershell
 docker compose up --build -d
@@ -106,13 +109,54 @@ docker compose ps
 ```
 
 The first start builds both application images and may take a few minutes.
-Once all services are running, open `http://localhost:3000`. The API is
-available at `http://localhost:8080`, with Swagger UI at
-`http://localhost:8080/swagger-ui/index.html`.
+Once all services are running, open `https://pulsepath.test`. HTTP redirects to
+HTTPS. The API and Swagger UI are available under `/api` (for example,
+`https://pulsepath.test/api/swagger-ui/index.html`).
 
 The database is empty on its first start. Docker Compose does not create
 application users; restore your database backup or create accounts using the
 application's registration/admin workflow before logging in.
+
+### HTTPS
+
+nginx terminates TLS and forwards requests to the frontend and Spring Boot.
+Create a local certificate and key in the ignored `certs` directory:
+
+```powershell
+New-Item -ItemType Directory -Force certs
+& 'C:\Program Files\OpenSSL-Win64\bin\openssl.exe' req -x509 -nodes -days 365 -newkey rsa:2048 `
+  -keyout certs/pulsepath.test.key -out certs/pulsepath.test.crt `
+  -subj "/CN=pulsepath.test" `
+  -addext "subjectAltName=DNS:pulsepath.test"
+```
+
+Map the name to your computer by opening Notepad as Administrator, opening
+`C:\Windows\System32\drivers\etc\hosts` (choose **All files**), and adding:
+
+```text
+127.0.0.1 pulsepath.test
+```
+
+Trust the generated certificate for the current Windows user:
+
+```powershell
+Import-Certificate -FilePath .\certs\pulsepath.test.crt -CertStoreLocation Cert:\CurrentUser\Root
+```
+
+Compose configures `/api` and the `https://pulsepath.test` frontend origin
+automatically. Run
+`docker compose up --build -d`. nginx sends `X-Forwarded-Proto: https`, so
+Spring marks refresh cookies `Secure`. The certificate and private key are
+mounted read-only and must not be committed.
+
+### Remember me
+
+Without **Remember me**, the access token is stored in session storage and the
+refresh cookie lasts only for the browser session. Its server-side refresh
+token expires after eight hours by default. With **Remember me**, the access
+token and refresh cookie persist across browser restarts; the refresh token
+uses the configured `JWT_REFRESH_EXPIRATION` interval. Refresh-token rotation
+preserves the selected behavior.
 
 To follow logs:
 
@@ -372,6 +416,7 @@ to browser code.
 | `E2E_JWT_SECRET`, `E2E_JWT_EXPIRATION`, `E2E_JWT_REFRESH_EXPIRATION` | Backend `e2e` profile | JWT configuration for browser tests |
 | `NEXT_PUBLIC_API_URL` | Frontend | Backend base URL |
 | `REDIS_HOST`, `REDIS_PORT` | Backend | Redis cache connection; Compose sets these for the backend service |
+| `JWT_SESSION_REFRESH_EXPIRATION` | Backend | Refresh-token lifetime without Remember me, default 8 hours |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | Playwright workflow | E2E administrator login |
 | `E2E_ASSISTANT_EMAIL`, `E2E_ASSISTANT_PASSWORD` | Playwright workflow | E2E assistant login |
 | `E2E_APPOINTMENT_DATE` | Appointment workflow test | Date for which the CI seed creates a doctor schedule |
@@ -532,7 +577,7 @@ and pull requests targeting `main` and has two jobs:
    to the assistant; creates a schedule; and exports generated credentials and
    the appointment date to later workflow steps. It then installs frontend
    dependencies and Chromium, runs lint and the production build, and executes
-   the Chromium application workflow spec.
+   the Chromium authentication and application workflow specs.
 
 The jobs use separate PostgreSQL databases. Keep the signing keys and any
 production credentials in GitHub Secrets. The test-only identities generated

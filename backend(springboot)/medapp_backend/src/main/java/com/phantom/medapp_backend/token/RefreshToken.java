@@ -42,10 +42,14 @@ public class RefreshToken {
     @Column(nullable = false)
     private boolean revoked = false;
 
-    public RefreshToken(String token, User user, Instant expiresAt) {
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean rememberMe;
+
+    public RefreshToken(String token, User user, Instant expiresAt, boolean rememberMe) {
         this.token = token;
         this.user = user;
         this.expiresAt = expiresAt;
         this.revoked = false;
+        this.rememberMe = rememberMe;
     }
 }
